@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\pocketflow.net\pocketflow.net.csproj" />
+    <ProjectReference Include="..\pocketflow\pocketflow.net.csproj" />
   </ItemGroup>
 
 </Project>

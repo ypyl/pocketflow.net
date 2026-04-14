@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 
@@ -25,7 +24,7 @@ public interface IFlow<TShared> : IOrchestrated<TShared>
 
 public class BaseNode
 {
-    public ImmutableDictionary<string, BaseNode> Successors = ImmutableDictionary<string, BaseNode>.Empty;
+    public Dictionary<string, BaseNode> Successors = new Dictionary<string, BaseNode>();
     public IDictionary<string, object> Params { get; private set; } = new Dictionary<string, object>();
 
     public void SetParams(IDictionary<string, object>? parameters)
@@ -51,7 +50,7 @@ public class BaseNode
     {
         if (Successors.ContainsKey(action))
             Console.Error.WriteLine($"Overwriting successor for action '{action}'");
-        Successors = Successors.SetItem(action, node);
+        Successors[action] = node;
         return node;
     }
 
