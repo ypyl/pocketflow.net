@@ -121,7 +121,7 @@ public class BatchNodeTests
         private readonly int _chunkSize;
 
         public ArrayChunkNode(int chunkSize = 10)
-            : base(null, 1, 0, false)
+            : base(1, 0, false)
         {
             _chunkSize = chunkSize;
         }

@@ -68,9 +68,8 @@ public class TransitionBuilder(BaseNode source, string action)
 
 public class Node<TShared, TPrepReturn, TExecReturn>(int maxRetries = 1, double wait = 0) : BaseNode, INode<TShared, TPrepReturn, TExecReturn>
 {
-    protected int MaxRetries = maxRetries;
-    protected double Wait = wait;
-    protected int CurRetry;
+    protected readonly int MaxRetries = maxRetries;
+    protected readonly double Wait = wait;
 
     public virtual Task<TPrepReturn?> Prep(TShared shared) => Task.FromResult<TPrepReturn?>(default);
     public virtual Task<TExecReturn?> Exec(TPrepReturn? prepRes) => Task.FromResult<TExecReturn?>(default);
@@ -83,12 +82,12 @@ public class Node<TShared, TPrepReturn, TExecReturn>(int maxRetries = 1, double 
 
     protected virtual async Task<TExecReturn?> Execute(TPrepReturn? prepRes)
     {
-        for (CurRetry = 0; CurRetry < MaxRetries; CurRetry++)
+        for (int curRetry = 0; curRetry < MaxRetries; curRetry++)
         {
             try { return await Exec(prepRes); }
             catch (Exception e)
             {
-                if (CurRetry == MaxRetries - 1) return await ExecFallback(prepRes, e);
+                if (curRetry == MaxRetries - 1) return await ExecFallback(prepRes, e);
                 if (Wait > 0) await Task.Delay((int)(Wait * 1000));
             }
         }
@@ -128,10 +127,7 @@ public class Flow<TShared>(BaseNode? start = null) : BaseNode, IFlow<TShared>
                 ? await an.Run(shared)
                 : null;
             var nextNode = GetNextNode(curr, lastAction);
-            if (nextNode != null)
-            {
-                nextNode.SetParams(curr.Params);
-            }
+            nextNode?.SetParams(curr.Params);
             curr = Clone(nextNode);
         }
         return lastAction;
@@ -153,22 +149,19 @@ public class Flow<TShared>(BaseNode? start = null) : BaseNode, IFlow<TShared>
 }
 
 public class BatchNode<TShared, TItem, TExecReturn>(
-    IDictionary<string, object>? defaultParams = null,
     int maxRetries = 1,
     double wait = 0,
     bool enableParallel = false
 ) : BaseNode, IOrchestrated<TShared>
 {
-    public IDictionary<string, object> DefaultParams { get; } = defaultParams ?? new Dictionary<string, object>();
     public bool EnableParallel { get; } = enableParallel;
-    protected int MaxRetries = maxRetries;
-    protected double Wait = wait;
-    protected int CurRetry;
+    protected readonly int MaxRetries = maxRetries;
+    protected readonly double Wait = wait;
 
-    public virtual Task<IEnumerable<TItem>?> Prep(TShared shared) 
+    public virtual Task<IEnumerable<TItem>?> Prep(TShared shared)
         => Task.FromResult<IEnumerable<TItem>?>([]);
 
-    public virtual Task<TExecReturn> ExecItem(TItem item) 
+    public virtual Task<TExecReturn> ExecItem(TItem item)
         => Task.FromResult<TExecReturn>(default!);
 
     public virtual Task<TExecReturn> ExecFallback(TItem item, Exception exc)
@@ -177,17 +170,17 @@ public class BatchNode<TShared, TItem, TExecReturn>(
         return Task.FromResult<TExecReturn>(default!);
     }
 
-    public virtual Task<string?> Post(TShared shared, IEnumerable<TItem>? prepRes, IList<TExecReturn>? execRes) 
+    public virtual Task<string?> Post(TShared shared, IEnumerable<TItem>? prepRes, IList<TExecReturn>? execRes)
         => Task.FromResult<string?>(null);
 
     private async Task<TExecReturn> ExecItemWithRetry(TItem item)
     {
-        for (CurRetry = 0; CurRetry < MaxRetries; CurRetry++)
+        for (int curRetry = 0; curRetry < MaxRetries; curRetry++)
         {
             try { return await ExecItem(item); }
             catch (Exception e)
             {
-                if (CurRetry == MaxRetries - 1) return await ExecFallback(item, e);
+                if (curRetry == MaxRetries - 1) return await ExecFallback(item, e);
                 if (Wait > 0) await Task.Delay((int)(Wait * 1000));
             }
         }
@@ -205,7 +198,7 @@ public class BatchNode<TShared, TItem, TExecReturn>(
     {
         var results = new List<TExecReturn>();
         var itemList = items?.ToList() ?? [];
-        
+
         if (EnableParallel)
         {
             var tasks = itemList.Select(ExecItemWithRetry);
@@ -219,7 +212,7 @@ public class BatchNode<TShared, TItem, TExecReturn>(
                 results.Add(await ExecItemWithRetry(item));
             }
         }
-        
+
         return results;
     }
 }
@@ -232,17 +225,16 @@ public class BatchFlow<TShared>(
 {
     public IDictionary<string, object> DefaultParams { get; } = defaultParams ?? new Dictionary<string, object>();
     public bool EnableParallel { get; } = enableParallel;
-    public IDictionary<string, object>? CurrentItemParams { get; private set; }
 
-    public override Task<IEnumerable<IDictionary<string, object>>> Prep(TShared shared) 
+    public override Task<IEnumerable<IDictionary<string, object>>> Prep(TShared shared)
         => Task.FromResult<IEnumerable<IDictionary<string, object>>>([]);
 
     protected virtual async Task OrchestrateOnce(TShared shared, IDictionary<string, object> itemParams)
     {
-        CurrentItemParams = MergeParams(DefaultParams, itemParams);
+        var mergedParams = MergeParams(DefaultParams, itemParams);
         if (StartNode != null)
         {
-            StartNode.SetParams(CurrentItemParams);
+            StartNode.SetParams(mergedParams);
         }
         await base.DoOrchestrate(shared);
     }
@@ -250,7 +242,7 @@ public class BatchFlow<TShared>(
     protected override async Task<string?> DoOrchestrate(TShared shared)
     {
         var paramSets = (await Prep(shared))?.ToList() ?? [];
-        
+
         if (EnableParallel)
         {
             var options = new ParallelOptions { MaxDegreeOfParallelism = -1 };
@@ -270,12 +262,12 @@ public class BatchFlow<TShared>(
                 await base.DoOrchestrate(shared);
             }
         }
-        
+
         return null;
     }
 
     private static IDictionary<string, object> MergeParams(
-        IDictionary<string, object> defaultParams, 
+        IDictionary<string, object> defaultParams,
         IDictionary<string, object> itemParams)
     {
         var merged = new Dictionary<string, object>(defaultParams);
